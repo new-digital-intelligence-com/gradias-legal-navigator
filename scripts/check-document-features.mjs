@@ -10,7 +10,7 @@ import ts from 'typescript';
 const root=path.resolve(import.meta.dirname,'..');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'gradias-document-tests-'));
 fs.writeFileSync(path.join(temp,'package.json'),'{"type":"commonjs"}');
-const modules=['lib/answer-tables','lib/xlsx-export','lib/drive-config','lib/google-session','lib/google-drive','lib/request-context','lib/assistant-rate-limit','app/api/documents/route','app/api/auth/google/route','app/api/auth/google/callback/route','app/api/auth/logout/route'];
+const modules=['lib/answer-tables','lib/xlsx-export','lib/matrix-filters','lib/drive-config','lib/google-session','lib/google-drive','lib/request-context','lib/assistant-rate-limit','app/api/documents/route','app/api/auth/google/route','app/api/auth/google/callback/route','app/api/auth/logout/route'];
 for(const name of modules){
  const out=path.join(temp,name+'.js');fs.mkdirSync(path.dirname(out),{recursive:true});
  const source=fs.readFileSync(path.join(root,name+'.ts'),'utf8').replace(/(['"])@\/([^'"]+)\1/g,(_,quote,target)=>quote+path.relative(path.dirname(out),path.join(temp,target)).replaceAll('\\','/')+quote).replace(/(['"])exceljs\1/g,JSON.stringify(createRequire(import.meta.url).resolve('exceljs')));
@@ -49,6 +49,14 @@ try{
  literals.forEach((value,i)=>{const cell=literalBook.getWorksheet('Tabelle').getCell(i+5,1);assert.equal(cell.value,value);assert.equal(cell.type,ExcelJS.ValueType.String);});
  const matrixBook=new ExcelJS.Workbook();await matrixBook.xlsx.load(await workbookXLSX({title:'Requirements',columns:['ID',...content.instruments.map(i=>i.id)],rows:content.requirements.map(r=>[r.id,...content.instruments.map(i=>r.cells.find(c=>c.instrumentId===i.id)?.value||'')]),note:'Research snapshot'}));
  assert.equal(matrixBook.getWorksheet('Tabelle').columnCount,98);assert.equal(matrixBook.getWorksheet('Tabelle').rowCount,64);
+ const matrixFilters=require('./lib/matrix-filters.js');
+ const selectedStates=matrixFilters.matrixInstruments(content.instruments,matrixFilters.germanStateGuidanceFilters());
+ const selectedWorkbook=matrixFilters.matrixWorkbook(content.requirements,selectedStates,content.meta.reviewDate,'Germany');
+ const filteredBook=new ExcelJS.Workbook();await filteredBook.xlsx.load(await workbookXLSX(selectedWorkbook));
+ assert.equal(filteredBook.getWorksheet('Tabelle').columnCount,19);assert.equal(filteredBook.getWorksheet('Tabelle').rowCount,64);
+ selectedStates.forEach((instrument,i)=>assert.equal(filteredBook.getWorksheet('Tabelle').getCell(4,i+4).value,selectedWorkbook.columns[i+3]));
+ const exportedSourceIds=new Set(filteredBook.getWorksheet('Quellen').getColumn(1).values.slice(5));
+ assert.deepEqual(exportedSourceIds,new Set(selectedStates.map(instrument=>instrument.id)));
  const emptyBook=new ExcelJS.Workbook();await emptyBook.xlsx.load(await workbookXLSX({title:'No matches',columns:['ID','Requirement'],rows:[],note:'Filtered view'}));assert.equal(emptyBook.getWorksheet('Tabelle').rowCount,4);
  const malicious={title:'<script>alert(1)</script>',columns:['A','B'],rows:[{cells:['<img src=x onerror=alert(1)>','safe'],citationIds:['s']}],note:'<b>note</b>'};
  assert.doesNotMatch(tables.tableHTML(malicious),/<script>|<img/);

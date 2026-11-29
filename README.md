@@ -5,6 +5,7 @@ A responsive legal research library for AI-assisted exam grading, using Gradias 
 ## Features
 
 - Requirements matrix: 60 requirements across 97 instruments, source notes, filters and Excel (.xlsx) export.
+- Matrix filters support multiple countries and a searchable document checklist. The **16 Bundesländer KI guidelines** preset selects exactly one reviewed guidance entry per German state and opens the instrument view. Country totals, evidence details and Excel exports respect the selected documents; switching views or library tabs retains the matrix's country and document choices. Document-list search only narrows the picker, while **Select shown** / **Deselect shown** change those visible entries. **Reset all filters** restores the complete matrix.
 - Country views: Germany, United Kingdom, United States, and all 16 German states' guidance.
 - Q&A: 22 searchable answers from the supplied document.
 - Sources: 222 links with provenance and 59 original document downloads with SHA-256 hashes.
