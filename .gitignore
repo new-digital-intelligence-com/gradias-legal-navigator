@@ -56,3 +56,5 @@ next-env.d.ts
 /outputs/
 /work/
 *.tsbuildinfo
+# Local document-rendering intermediates (source previews are in public/previews).
+.preview-work/

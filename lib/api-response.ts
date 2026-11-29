@@ -1,0 +1,1 @@
+export const privateJson=(data:unknown,status=200,setCookie?:string)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store',Vary:'Cookie',...(setCookie?{'Set-Cookie':setCookie}:{})}});

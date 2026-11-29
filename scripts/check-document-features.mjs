@@ -10,10 +10,10 @@ import ts from 'typescript';
 const root=path.resolve(import.meta.dirname,'..');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'gradias-document-tests-'));
 fs.writeFileSync(path.join(temp,'package.json'),'{"type":"commonjs"}');
-const modules=['lib/answer-tables','lib/xlsx-export','lib/matrix-filters','lib/drive-config','lib/google-session','lib/google-drive','lib/request-context','lib/assistant-rate-limit','app/api/documents/route','app/api/auth/google/route','app/api/auth/google/callback/route','app/api/auth/logout/route'];
+const modules=['lib/answer-tables','lib/xlsx-export','lib/matrix-filters','lib/drive-config','lib/google-session','lib/google-drive','lib/library-settings','lib/document-links','lib/request-context','lib/assistant-rate-limit','app/api/documents/route','app/api/auth/google/route','app/api/auth/google/callback/route','app/api/auth/logout/route'];
 for(const name of modules){
  const out=path.join(temp,name+'.js');fs.mkdirSync(path.dirname(out),{recursive:true});
- const source=fs.readFileSync(path.join(root,name+'.ts'),'utf8').replace(/(['"])@\/([^'"]+)\1/g,(_,quote,target)=>quote+path.relative(path.dirname(out),path.join(temp,target)).replaceAll('\\','/')+quote).replace(/(['"])exceljs\1/g,JSON.stringify(createRequire(import.meta.url).resolve('exceljs')));
+ const source=fs.readFileSync(path.join(root,name+'.ts'),'utf8').replace(/(['"])@\/([^'"]+)\1/g,(_,quote,target)=>quote+path.relative(path.dirname(out),path.join(temp,target)).replaceAll('\\','/')+quote).replace(/(['"])(exceljs|zod)\1/g,(_,quote,name)=>JSON.stringify(createRequire(import.meta.url).resolve(name)));
  fs.writeFileSync(out,ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText);
 }
 const require=createRequire(path.join(temp,'test.cjs'));
@@ -62,6 +62,7 @@ try{
  assert.doesNotMatch(tables.tableHTML(malicious),/<script>|<img/);
 
  process.env.APP_URL='https://gradias.example';process.env.GOOGLE_CLIENT_ID='test-client';process.env.GOOGLE_CLIENT_SECRET='test-secret';process.env.GOOGLE_SESSION_SECRET='test-only-session-secret-at-least-32-characters';
+ const settingsModule=require('./lib/library-settings.js');
  const auth=require('./lib/google-session.js'),drive=require('./lib/google-drive.js'),config=require('./lib/drive-config.js');
  const session={accessToken:'user-token',email:'editor@example.com',tokenExpires:Date.now()+3600_000,expires:Date.now()+3600_000};
  const encrypted=auth.seal(session,'drive-session');assert.ok(!encrypted.includes('user-token'));assert.equal(auth.unseal(encrypted,'drive-session').email,session.email);
@@ -75,6 +76,7 @@ try{
   calls.push(String(url));const u=new URL(url);
   assert.equal(new Headers(options.headers).get('Authorization'),'Bearer user-token');
   if(u.pathname.includes('/upload/')){uploadBody=Buffer.from(options.body).toString();return Response.json({id:'created',name:'new.pdf'});}
+  if(u.pathname.endsWith('/'+settingsModule.SETTINGS_FILE_ID))return Response.json(settingsModule.defaultSettings());
   if(u.pathname.includes('/files/'))return deny?Response.json({}, {status:403}):Response.json(rootFolder);
   assert.equal(u.searchParams.get('driveId'),'shared-drive');assert.equal(u.searchParams.get('supportsAllDrives'),'true');
   const q=u.searchParams.get('q');assert.match(q,/trashed = false/);
@@ -95,7 +97,7 @@ try{
  assert.equal((await documents.POST(request({method:'POST',body:form}))).status,403,'viewer cannot upload');rootFolder.capabilities.canAddChildren=true;
  response=await documents.POST(request({method:'POST',body:form}));assert.equal(response.status,201);assert.ok(uploadBody.includes(`"parents":["${rootFolder.id}"]`));
  assert.throws(()=>drive.documentMime('../escape.pdf',10));assert.throws(()=>drive.documentMime('bad.exe',10));assert.throws(()=>drive.documentMime('big.pdf',drive.MAX_DOCUMENT_BYTES+1));
- const login=require('./app/api/auth/google/route.js');response=await login.GET();const location=new URL(response.headers.get('Location'));assert.equal(location.hostname,'accounts.google.com');assert.equal(location.searchParams.get('code_challenge_method'),'S256');assert.equal(location.searchParams.get('redirect_uri'),'https://gradias.example/api/auth/google/callback');
+ const login=require('./app/api/auth/google/route.js');response=await login.GET(new Request('https://gradias.example/api/auth/google'));const location=new URL(response.headers.get('Location'));assert.equal(location.hostname,'accounts.google.com');assert.equal(location.searchParams.get('code_challenge_method'),'S256');assert.equal(location.searchParams.get('redirect_uri'),'https://gradias.example/api/auth/google/callback');
  const callback=require('./app/api/auth/google/callback/route.js');calls=[];response=await callback.GET(new Request('https://gradias.example/api/auth/google/callback?state=invalid&code=fake'));assert.match(response.headers.get('Location'),/driveError=/);assert.equal(calls.length,0,'reject invalid state before token exchange');
  const saved={state:'valid-state',verifier:'test-pkce-verifier',expires:Date.now()+600_000};
  const callbackRequest=()=>new Request('https://gradias.example/api/auth/google/callback?state=valid-state&code=valid-code',{headers:{Cookie:auth.cookie(auth.STATE_COOKIE,auth.seal(saved,'oauth-state'),600).split(';')[0]}});
